@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Forsaken Skill Check Game</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: black; }
+    #hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      color: white;
+      font-family: monospace;
+      font-size: 18px;
+    }
+    #end {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.85);
+      color: red;
+      font-size: 48px;
+      font-family: monospace;
+    }
+    #skillcheck {
+      position: fixed;
+      bottom: 40px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 300px;
+      height: 25px;
+      border: 3px solid white;
+      display: none;
+    }
+    #bar {
+      height: 100%;
+      width: 10px;
+      background: red;
+      position: absolute;
+      left: 0;
+    }
+    #zone {
+      position: absolute;
+      height: 100%;
+      width: 70px;
+      background: lime;
+      left: 120px;
+    }
+  </style>
+</head>
+<body>
+
+<div id="hud">HP: <span id="hp">3</span> | Generators: <span id="gens">0</span>/3</div>
+<div id="end">GAME OVER</div>
+
+<div id="skillcheck">
+  <div id="bar"></div>
+  <div id="zone"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+<script>
+let scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050505);
+
+let camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
+let renderer = new THREE.WebGLRenderer();
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+
+// Light
+scene.add(new THREE.AmbientLight(0xffffff, 0.4));
+let light = new THREE.PointLight(0xffffff, 1);
+light.position.set(0, 8, 0);
+scene.add(light);
+
+// Player
+let playerHP = 3;
+let player = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 2, 1),
+  new THREE.MeshStandardMaterial({ color: 0x00ffff })
+);
+scene.add(player);
+player.position.y = 1;
+
+// Killer
+let killerAlive = true;
+let killerSpeed = 0.05;
+let killer = new THREE.Mesh(
+  new THREE.BoxGeometry(1, 2, 1),
+  new THREE.MeshStandardMaterial({ color: 0xff0000 })
+);
+scene.add(killer);
+killer.position.set(10, 1, 0);
+
+// Floor
+let floor = new THREE.Mesh(
+  new THREE.PlaneGeometry(200, 200),
+  new THREE.MeshStandardMaterial({ color: 0x111111 })
+);
+floor.rotation.x = -Math.PI / 2;
+scene.add(floor);
+
+// Movement
+let keys = {};
+document.addEventListener("keydown", e => keys[e.code] = true);
+document.addEventListener("keyup", e => keys[e.code] = false);
+
+// ✅ GENERATORS
+let generators = [];
+let repaired = 0;
+
+for (let i = 0; i < 3; i++) {
+  let gen = new THREE.Mesh(
+    new THREE.BoxGeometry(2, 2, 2),
+    new THREE.MeshStandardMaterial({ color: 0xffff00 })
+  );
+  gen.position.set(Math.random() * 20 - 10, 1, Math.random() * 20 - 10);
+  gen.userData.fixed = false;
+  scene.add(gen);
+  generators.push(gen);
+}
+
+// ✅ SKILL CHECK SYSTEM
+let checking = false;
+let barPos = 0;
+let zonePos = 0;
+let barDir = 1;
+let activeGenerator = null;
+
+// ✅ PRESS E TO REPAIR
+document.addEventListener("keydown", e => {
+  if (e.code === "KeyE") {
+    generators.forEach(gen => {
+      if (!gen.userData.fixed && player.position.distanceTo(gen.position) < 3) {
+        startPuzzle(gen);
+      }
+    });
+  }
+});
+
+// ✅ ATTACK
+document.addEventListener("mousedown", () => {
+  if (!killerAlive) return;
+  if (player.position.distanceTo(killer.position) < 2.5) {
+    killer.material.color.set(0x00ff00);
+    killerAlive = false;
+  }
+});
+
+// ✅ SKILL CHECK START
+function startPuzzle(generator) {
+  if (checking) return;
+
+  checking = true;
+  activeGenerator = generator;
+  barPos = 0;
+  barDir = 1;
+  zonePos = Math.random() * 200 + 40;
+
+  document.getElementById("zone").style.left = zonePos + "px";
+  document.getElementById("skillcheck").style.display = "block";
+}
+
+// ✅ HIT SKILL CHECK WITH SPACE
+document.addEventListener("keydown", e => {
+  if (e.code === "Space" && checking) {
+    if (barPos > zonePos && barPos < zonePos + 70) {
+      activeGenerator.material.color.set(0x00ff00);
+      activeGenerator.userData.fixed = true;
+      repaired++;
+      document.getElementById("gens").textContent = repaired;
+    } else {
+      killerSpeed += 0.02;
+      alert("FAILED! Killer is faster!");
+    }
+
+    checking = false;
+    document.getElementById("skillcheck").style.display = "none";
+
+    if (repaired === 3) {
+      document.getElementById("end").textContent = "YOU ESCAPED!";
+      document.getElementById("end").style.color = "lime";
+      document.getElementById("end").style.display = "flex";
+    }
+  }
+});
+
+function animate() {
+  requestAnimationFrame(animate);
+
+  // Player movement
+  let speed = 0.15;
+  if (keys["KeyW"]) player.position.z -= speed;
+  if (keys["KeyS"]) player.position.z += speed;
+  if (keys["KeyA"]) player.position.x -= speed;
+  if (keys["KeyD"]) player.position.x += speed;
+
+  camera.position.set(player.position.x, player.position.y + 3, player.position.z + 6);
+  camera.lookAt(player.position);
+
+  // Killer AI
+  if (killerAlive) {
+    let dir = new THREE.Vector3().subVectors(player.position, killer.position).normalize();
+    killer.position.add(dir.multiplyScalar(killerSpeed));
+
+    if (player.position.distanceTo(killer.position) < 1.5) {
+      playerHP--;
+      document.getElementById("hp").textContent = playerHP;
+      killer.position.x += 2;
+
+      if (playerHP <= 0) {
+        document.getElementById("end").style.display = "flex";
+      }
+    }
+  }
+
+  // ✅ SKILL BAR MOVEMENT
+  if (checking) {
+    barPos += 6 * barDir;
+    if (barPos > 290 || barPos < 0) barDir *= -1;
+    document.getElementById("bar").style.left = barPos + "px";
+  }
+
+  renderer.render(scene, camera);
+}
+
+animate();
+</script>
+</body>
+</html>
